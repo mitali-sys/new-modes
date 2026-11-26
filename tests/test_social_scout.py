@@ -23,6 +23,7 @@ import fetch_x
 import fetch_youtube
 import filter_index
 import preflight
+import session_state
 
 
 class TestCommonUtilities(unittest.TestCase):
@@ -338,6 +339,52 @@ class TestInstallerAndSkillFrontmatter(unittest.TestCase):
             self.assertTrue((Path(tmp) / ".claude" / "skills" / "social-scout" / "SKILL.md").is_file())
             self.assertTrue((Path(tmp) / "social-scout" / ".env").is_file())
             self.assertTrue((Path(tmp) / "social-scout" / "goals.md").is_file())
+            self.assertTrue((Path(tmp) / "social-scout" / "browser-profile").is_dir())
+            mcp_json = (Path(tmp) / "social-scout" / "mcp-playwright.json").read_text(encoding="utf-8")
+            self.assertIn(f"{tmp}/social-scout/browser-profile", mcp_json)
+            codex_toml = (Path(tmp) / "social-scout" / "codex-playwright.toml").read_text(encoding="utf-8")
+            self.assertIn(f"{tmp}/social-scout/browser-profile", codex_toml)
+
+
+class TestBrowserSessionState(unittest.TestCase):
+    def test_mark_platform_and_snapshot_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "session-state.json"
+            snaps_dir = Path(tmp) / "snapshots"
+            profile_dir = Path(tmp) / "browser-profile"
+
+            with mock.patch.dict(os.environ, {"SOCIAL_SCOUT_BROWSER_PROFILE": str(profile_dir)}):
+                updated = session_state.mark_platform(
+                    platform="x",
+                    status="connected",
+                    account_label="@mitali",
+                    runtime="playwright-mcp",
+                    state_path=state_path,
+                )
+                self.assertEqual(updated["platforms"]["x"]["status"], "connected")
+                self.assertEqual(updated["platforms"]["x"]["account_label"], "@mitali")
+                self.assertIsNotNone(updated["platforms"]["x"]["last_verified_at"])
+                self.assertTrue(profile_dir.is_dir())
+
+                sample_index = Path(tmp) / "index.json"
+                sample_index.write_text(
+                    json.dumps({"platform": "x", "target": "@OpenAIDevs", "items": [{"id": "1", "text": "hello"}]}),
+                    encoding="utf-8",
+                )
+                saved = session_state.save_snapshot(
+                    input_file=sample_index,
+                    platform="x",
+                    target="@OpenAIDevs",
+                    topic="Codex",
+                    state_path=state_path,
+                    snapshots_dir=snaps_dir,
+                )
+                self.assertEqual(saved["status"], "ok")
+                listed = session_state.list_snapshots(snapshots_dir=snaps_dir)
+                self.assertEqual(listed["count"], 1)
+                loaded = session_state.load_snapshot(state_path=state_path, snapshots_dir=snaps_dir)
+                self.assertEqual(loaded["topic"], "Codex")
+                self.assertEqual(loaded["data"]["items"][0]["id"], "1")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--user-data-dir",
+        "REPLACE_WITH_HOME/.config/social-scout/browser-profile"
+      ]
+    }
+  }
+}

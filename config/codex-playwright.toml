@@ -1,0 +1,12 @@
+# Add this snippet to ~/.codex/config.toml for a persistent zero-API-key browser
+# session shared with Antigravity Desktop and Claude Code.
+# Replace REPLACE_WITH_HOME with your absolute home directory (e.g. /Users/mitali or /home/mitali).
+
+[mcp_servers.playwright]
+command = "npx"
+args = [
+  "-y",
+  "@playwright/mcp@latest",
+  "--user-data-dir",
+  "REPLACE_WITH_HOME/.config/social-scout/browser-profile",
+]

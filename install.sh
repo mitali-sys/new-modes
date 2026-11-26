@@ -6,11 +6,14 @@ set -euo pipefail
 #   - OpenAI Codex       (~/.agents/skills/social-scout)
 #   - Antigravity/Gemini (~/.agents/skills/social-scout & ~/.gemini/skills/social-scout)
 #   - Claude Code        (~/.claude/skills/social-scout)
+# Also initializes persistent zero-API-key browser profile & MCP config templates
+# under ~/.config/social-scout/ (outside Git).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_NAME="social-scout"
 SOURCE_DIR="${SCRIPT_DIR}/.agents/skills/${SKILL_NAME}"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/${SKILL_NAME}"
+BROWSER_PROFILE_DIR="${CONFIG_DIR}/browser-profile"
 
 MODE="symlink"
 TARGET_SCOPE="global"
@@ -129,9 +132,11 @@ else
   fi
 fi
 
-# Initialize local config & goals profile outside git
+# Initialize local config, persistent browser profile dir, & goals profile outside git
 echo "-> Checking personal config directory: ${CONFIG_DIR}"
 run_cmd mkdir -p "${CONFIG_DIR}"
+run_cmd mkdir -p "${BROWSER_PROFILE_DIR}"
+run_cmd chmod 700 "${BROWSER_PROFILE_DIR}"
 
 if [[ ! -f "${CONFIG_DIR}/.env" ]]; then
   echo "   Creating ${CONFIG_DIR}/.env from template"
@@ -148,9 +153,22 @@ else
   echo "   Keeping existing ${CONFIG_DIR}/goals.md"
 fi
 
+# Render ready-to-paste persistent Playwright MCP configs with resolved browser profile path
+if [[ "${DRY_RUN}" -eq 1 ]]; then
+  echo "[dry-run] render ${CONFIG_DIR}/mcp-playwright.json and ${CONFIG_DIR}/codex-playwright.toml"
+else
+  sed "s|REPLACE_WITH_HOME/.config/social-scout/browser-profile|${BROWSER_PROFILE_DIR}|g" \
+    "${SCRIPT_DIR}/config/mcp-playwright.json" > "${CONFIG_DIR}/mcp-playwright.json"
+  sed "s|REPLACE_WITH_HOME/.config/social-scout/browser-profile|${BROWSER_PROFILE_DIR}|g" \
+    "${SCRIPT_DIR}/config/codex-playwright.toml" > "${CONFIG_DIR}/codex-playwright.toml"
+fi
+
 echo ""
-echo "Done! Next steps:"
-echo "  1. Edit ${CONFIG_DIR}/.env to add your keys/tokens (YouTube API key, Discord Bot token, optional X key)."
+echo "Done! Next steps (Zero-API-Key Browser-First Setup):"
+echo "  1. Persistent browser profile created at: ${BROWSER_PROFILE_DIR}"
+echo "     - Antigravity Desktop / Claude Code MCP snippet: ${CONFIG_DIR}/mcp-playwright.json"
+echo "     - Codex MCP snippet:                             ${CONFIG_DIR}/codex-playwright.toml"
+echo "     (Or use Antigravity Desktop's built-in Browser Agent directly.)"
 echo "  2. Edit ${CONFIG_DIR}/goals.md with your personal goals & focus areas."
 echo "  3. Verify setup: python3 \"${SOURCE_DIR}/scripts/preflight.py\""
-echo "  4. Invoke \`social-scout\` in Codex, Claude Code, or Antigravity/Gemini!"
+echo "  4. Invoke \`social-scout\` in Codex, Claude Code, or Antigravity/Gemini — log in once per platform and stay signed in!"

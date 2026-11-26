@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Preflight checker for social-scout: reports configured platforms & optional tools without leaking secrets."""
+"""Preflight checker for social-scout: reports browser session state, cached snapshots, and script fallbacks without leaking secrets."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common
+import session_state
 
 
 def check_preflight(env_path: Path | None = None) -> dict:
@@ -18,6 +19,10 @@ def check_preflight(env_path: Path | None = None) -> dict:
     config_dir = common.get_config_dir()
     goals_path = config_dir / "goals.md"
     env_file = env_path or (config_dir / ".env")
+
+    browser_state = session_state.load_state()
+    snapshots = session_state.list_snapshots(limit=5)
+    has_npx = shutil.which("npx") is not None
 
     yt_key = bool(cfg.get("YOUTUBE_API_KEY", "").strip())
     has_yt_transcript_lib = importlib.util.find_spec("youtube_transcript_api") is not None
@@ -59,6 +64,19 @@ def check_preflight(env_path: Path | None = None) -> dict:
             "present": goals_path.is_file(),
             "path": str(goals_path),
         },
+        "browser_session": {
+            "recommended_primary_mode": True,
+            "profile_dir": browser_state["browser_profile_dir"],
+            "profile_dir_exists": browser_state["browser_profile_exists"],
+            "npx_available_for_playwright_mcp": has_npx,
+            "platforms": browser_state["platforms"],
+            "last_snapshot_id": browser_state.get("last_snapshot_id"),
+            "recent_snapshots_count": snapshots["count"],
+            "note": (
+                "If a Browser Agent or Playwright/Cloud Browser MCP tool is available in this chat, "
+                "use Persistent Browser-Session Mode first (zero API keys; login stays saved in profile_dir)."
+            ),
+        },
         "platforms": {
             "youtube": {
                 "ready": True,
@@ -72,7 +90,7 @@ def check_preflight(env_path: Path | None = None) -> dict:
                 "note": (
                     "Full multi-month channel history enabled via YouTube Data API v3."
                     if yt_key
-                    else "Zero-key RSS fallback works for latest ~15 videos; add free YOUTUBE_API_KEY for full multi-month timelines."
+                    else "Zero-key RSS fallback works for latest ~15 videos; use Browser-Session Mode (no key) or optional free YOUTUBE_API_KEY for full multi-month timelines."
                 ),
             },
             "discord": {
@@ -82,7 +100,7 @@ def check_preflight(env_path: Path | None = None) -> dict:
                     "note": (
                         "Read-only Bot token configured for servers where your bot is invited."
                         if discord_bot
-                        else "Not configured. Add DISCORD_BOT_TOKEN for servers where you can invite a read-only bot."
+                        else "Not configured. Use Browser-Session Mode (no key), Export Mode, or optional DISCORD_BOT_TOKEN."
                     ),
                 },
                 "export_mode": {
@@ -103,7 +121,7 @@ def check_preflight(env_path: Path | None = None) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Check social-scout prerequisites and connected providers.")
+    parser = argparse.ArgumentParser(description="Check social-scout prerequisites, browser session state, and providers.")
     parser.add_argument("--env-file", type=Path, default=None, help="Optional path to an explicit .env file.")
     args = parser.parse_args()
     common.emit_json(check_preflight(args.env_file))
